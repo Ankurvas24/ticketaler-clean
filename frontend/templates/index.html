@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TicketAlert — Availability Notifier</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#8b5cf6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #fcfaff;
+      --surface: rgba(255,255,255,0.8);
+      --surface2: #f3edff;
+      --border: rgba(120,87,187,0.16);
+      --accent: #7c3aed;
+      --accent2: #a855f7;
+      --green: #00e676;
+      --yellow: #c0841a;
+      --blue: #4f46e5;
+      --text: #1f1638;
+      --muted: #75678f;
+      --font-display: 'Syne', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(168,85,247,0.18), transparent 30%),
+        radial-gradient(circle at top right, rgba(124,58,237,0.15), transparent 28%),
+        linear-gradient(180deg,#ffffff 0%,#faf5ff 48%,#ffffff 100%);
+      color:var(--text);
+      font-family:var(--font-display);
+      min-height:100vh;
+      overflow-x:hidden;
+    }
+    body::before {
+      content:''; position:fixed; inset:0;
+      background-image:
+        linear-gradient(rgba(124,58,237,.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124,58,237,.06) 1px, transparent 1px);
+      background-size:40px 40px;
+      pointer-events:none; z-index:0;
+    }
+    header {
+      position:relative; z-index:10;
+      padding:28px 40px 24px;
+      display:flex; align-items:center; justify-content:space-between;
+      border-bottom:1px solid rgba(124,58,237,0.12);
+      backdrop-filter:blur(18px);
+    }
+    .logo { display:flex; align-items:center; gap:12px; }
+    .logo-icon {
+      width:40px; height:40px;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      border-radius:10px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:20px;
+      animation:pulse-glow 2s ease-in-out infinite;
+    }
+    @keyframes pulse-glow {
+      0%,100%{box-shadow:0 16px 30px rgba(124,58,237,.22);}
+      50%{box-shadow:0 18px 42px rgba(124,58,237,.38);}
+    }
+    .logo-text { font-size:22px; font-weight:800; letter-spacing:-.5px; }
+    .logo-text span { color:var(--accent); }
+    .header-right { display:flex; align-items:center; gap:12px; }
+    #bell-btn {
+      display:flex; align-items:center; gap:8px;
+      padding:10px 20px;
+      background:rgba(255,255,255,0.6);
+      border:1.5px solid var(--border);
+      border-radius:10px;
+      color:var(--muted);
+      font-family:var(--font-display); font-size:13px; font-weight:600;
+      cursor:pointer; transition:all .2s;
+    }
+    #bell-btn:hover { border-color:var(--accent); color:var(--text); background:rgba(124,58,237,.08); }
+    #bell-btn.subscribed { border-color:rgba(0,230,118,.28); color:#0f8f50; }
+    main {
+      position:relative; z-index:5;
+      max-width:960px; margin:0 auto;
+      padding:40px 24px 80px;
+    }
+    .hero { text-align:center; margin-bottom:48px; }
+    .hero h1 {
+      font-size:clamp(36px,6vw,64px); font-weight:800;
+      line-height:1.05; letter-spacing:-2px; margin-bottom:16px;
+    }
+    .hero h1 .accent  { color:var(--accent); }
+    .hero h1 .accent2 { color:var(--accent2); }
+    .hero p { color:var(--muted); font-size:16px; max-width:520px; margin:0 auto 32px; line-height:1.6; }
+
+    .stats-bar { display:flex; justify-content:center; gap:32px; margin-bottom:48px; flex-wrap:wrap; }
+    .stat { text-align:center; }
+    .stat-num { font-family:var(--font-mono); font-size:28px; font-weight:700; color:var(--accent); display:block; }
+    .stat-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1.5px; }
+    .stat.green .stat-num { color:var(--green); }
+
+    .add-form {
+      background:var(--surface);
+      border:1px solid var(--border); border-radius:16px;
+      padding:28px; margin-bottom:24px;
+      box-shadow:0 24px 60px rgba(82,45,145,0.08);
+      backdrop-filter:blur(16px);
+    }
+    .add-form h2 { font-size:16px; font-weight:700; margin-bottom:20px; }
+    .form-row { display:grid; grid-template-columns:1fr 200px 140px; gap:12px; align-items:end; }
+    @media(max-width:640px){
+      .form-row{grid-template-columns:1fr;}
+      header{padding:20px 16px;}
+      .logo-text{font-size:18px;}
+    }
+    .field label { display:block; font-size:11px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:1.2px; margin-bottom:6px; }
+    .field input, .field select {
+      width:100%; background:rgba(255,255,255,.9);
+      border:1.5px solid var(--border); border-radius:10px;
+      padding:12px 14px; color:var(--text);
+      font-family:var(--font-mono); font-size:13px;
+      outline:none; transition:border-color .2s;
+    }
+    .field input:focus,.field select:focus { border-color:var(--accent); }
+    .field input::placeholder { color:var(--muted); }
+    .btn-add {
+      padding:12px 24px; background:var(--accent);
+      border:none; border-radius:10px; color:#fff;
+      font-family:var(--font-display); font-size:14px; font-weight:700;
+      cursor:pointer; transition:all .2s; white-space:nowrap;
+    }
+    .btn-add:hover { background:#6d28d9; transform:translateY(-1px); }
+    .btn-add:disabled { opacity:.5; cursor:not-allowed; }
+    .form-hint { margin-top:12px; font-size:12px; color:var(--muted); }
+    .form-hint a { color:var(--accent); text-decoration:none; }
+    .form-error { margin-top:10px; font-size:13px; color:var(--accent); display:none; }
+
+    .watchers-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+    .watchers-header h2 { font-size:18px; font-weight:700; }
+    .watchers-count {
+      font-family:var(--font-mono); font-size:12px;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:20px; padding:4px 12px; color:var(--muted);
+    }
+    .watchers-list { display:flex; flex-direction:column; gap:12px; }
+    .watcher-card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:20px 24px;
+      display:grid; grid-template-columns:1fr auto;
+      gap:16px; align-items:center;
+      transition:border-color .2s, transform .15s;
+      position:relative; overflow:hidden;
+      box-shadow:0 18px 45px rgba(82,45,145,0.07);
+      backdrop-filter:blur(14px);
+    }
+    .watcher-card::before {
+      content:''; position:absolute; left:0; top:0; bottom:0; width:3px;
+      background:var(--muted); border-radius:3px 0 0 3px; transition:background .3s;
+    }
+    .watcher-card.status-available::before { background:var(--green); }
+    .watcher-card.status-sold_out::before  { background:var(--accent); }
+    .watcher-card.status-upcoming::before  { background:var(--yellow); }
+    .watcher-card.status-available {
+      border-color:rgba(0,230,118,.25);
+      background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(0,230,118,.05));
+    }
+    .watcher-card:hover { transform:translateY(-2px); border-color:rgba(124,58,237,.28); }
+    .watcher-card.paused { opacity:.55; }
+    .watcher-name { font-size:15px; font-weight:700; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
+    .watcher-platform {
+      font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:1px;
+      padding:2px 8px; border-radius:4px; background:var(--surface2); color:var(--muted);
+    }
+    .watcher-platform.bookmyshow { background:rgba(220,80,40,.15); color:#f06030; }
+    .watcher-platform.district   { background:rgba(79,70,229,.12); color:var(--blue); }
+    .watcher-url { font-family:var(--font-mono); font-size:11px; color:var(--muted); margin-bottom:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:480px; }
+    .watcher-meta { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    .status-badge { font-size:11px; font-weight:700; padding:3px 10px; border-radius:6px; text-transform:uppercase; letter-spacing:.8px; }
+    .status-badge.available { background:rgba(0,230,118,.15); color:var(--green); }
+    .status-badge.sold_out  { background:rgba(255,60,60,.15); color:var(--accent); }
+    .status-badge.upcoming  { background:rgba(255,215,64,.15); color:var(--yellow); }
+    .status-badge.unknown   { background:var(--surface2); color:var(--muted); }
+    .status-badge.error     { background:rgba(255,60,60,.1); color:#ff7777; }
+    .status-badge.checking  { background:var(--surface2); color:var(--muted); animation:blink .8s ease-in-out infinite; }
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+    .watcher-time  { font-family:var(--font-mono); font-size:11px; color:var(--muted); }
+    .watcher-price { font-family:var(--font-mono); font-size:11px; color:var(--yellow); }
+    .watcher-actions { display:flex; gap:8px; align-items:center; }
+    .icon-btn {
+      width:34px; height:34px;
+      background:rgba(255,255,255,.82); border:1px solid var(--border);
+      border-radius:8px; color:var(--muted);
+      cursor:pointer; display:flex; align-items:center; justify-content:center;
+      font-size:15px; transition:all .15s; text-decoration:none;
+    }
+    .icon-btn:hover { border-color:var(--accent); color:var(--text); background:rgba(124,58,237,.09); }
+    .icon-btn.pause:hover  { border-color:var(--yellow); color:var(--yellow); }
+    .icon-btn.delete:hover { border-color:var(--accent); color:var(--accent); }
+
+    .empty-state { text-align:center; padding:64px 24px; color:var(--muted); }
+    .empty-icon  { font-size:48px; margin-bottom:16px; }
+    .empty-state p { font-size:15px; }
+
+    /* ── Alert banner ── */
+    .alert-banner {
+      position:fixed; bottom:24px; right:24px;
+      background:linear-gradient(135deg,#002b1a,#003822);
+      border:1.5px solid var(--green); border-radius:14px; padding:16px 20px;
+      max-width:360px; z-index:1000;
+      box-shadow:0 8px 32px rgba(0,230,118,.25);
+      display:none; animation:slide-in .3s ease-out;
+    }
+    @keyframes slide-in{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .alert-banner.show { display:block; }
+    .alert-title  { font-size:14px; font-weight:700; color:var(--green); margin-bottom:6px; }
+    .alert-body   { font-size:13px; color:#aaffcc; margin-bottom:14px; }
+    .alert-actions{ display:flex; gap:8px; }
+    .alert-btn { padding:7px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; border:none; }
+    .alert-btn.primary   { background:var(--green); color:#001a0d; }
+    .alert-btn.secondary { background:transparent; color:var(--muted); border:1px solid var(--border); }
+
+    /* ── How it works ── */
+    .how-section { margin-top:64px; border-top:1px solid var(--border); padding-top:48px; }
+    .how-section h2 { font-size:22px; font-weight:800; margin-bottom:32px; text-align:center; }
+    .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; }
+    .step {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:24px; text-align:center;
+      box-shadow:0 18px 45px rgba(82,45,145,0.06); backdrop-filter:blur(12px);
+    }
+    .step-num {
+      width:36px; height:36px;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      border-radius:50%; display:flex; align-items:center; justify-content:center;
+      font-family:var(--font-mono); font-size:14px; font-weight:700;
+      margin:0 auto 14px;
+    }
+    .step h3 { font-size:14px; font-weight:700; margin-bottom:8px; }
+    .step p  { font-size:12px; color:var(--muted); line-height:1.6; }
+
+    #toast {
+      position:fixed; top:24px; left:50%;
+      transform:translateX(-50%) translateY(-80px);
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:10px; padding:12px 20px;
+      font-size:13px; color:var(--text); z-index:9999;
+      transition:transform .3s cubic-bezier(.34,1.56,.64,1);
+      white-space:nowrap;
+    }
+    #toast.show    { transform:translateX(-50%) translateY(0); }
+    #toast.success { border-color:var(--green); color:var(--green); }
+    #toast.error   { border-color:var(--accent); color:var(--accent); }
+  </style>
+</head>
+<body>
+
+  <!-- Login gate -->
+  <div id="login-gate" style="position:fixed;inset:0;z-index:9999;
+    background:linear-gradient(135deg,#1a0533 0%,#0f0a1e 50%,#1a0533 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:24px;">
+    <div style="background:linear-gradient(135deg,var(--accent),var(--accent2));
+      width:80px;height:80px;border-radius:20px;display:flex;align-items:center;
+      justify-content:center;font-size:40px;margin-bottom:28px;
+      box-shadow:0 20px 50px rgba(124,58,237,.4);">🔔</div>
+    <h1 style="color:#fff;font-family:var(--font-display);font-size:clamp(32px,5vw,48px);
+      font-weight:800;letter-spacing:-1.5px;margin-bottom:12px;">
+      Ticket<span style="color:var(--accent2);">Alert</span>
+    </h1>
+    <p style="color:rgba(255,255,255,.55);font-size:15px;max-width:400px;margin-bottom:36px;line-height:1.6;">
+      Get instant alarm alerts the moment tickets go on sale on BookMyShow or District.
+      Sign in to start watching.
+    </p>
+    <a href="/auth/login" style="display:inline-flex;align-items:center;gap:10px;
+      padding:14px 32px;background:#fff;border-radius:12px;
+      font-family:var(--font-display);font-size:15px;font-weight:700;
+      color:#1f1638;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.25);">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" style="width:20px;height:20px;">
+      Sign in with Google
+    </a>
+    <p style="color:rgba(255,255,255,.3);font-size:11px;margin-top:20px;">
+      Your watchers are private and tied to your Google account
+    </p>
+  </div>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🔔</div>
+      <div class="logo-text">Ticket<span>Alert</span></div>
+    </div>
+    <div class="header-right">
+      <div id="auth-area">
+        <a href="/auth/login" id="login-btn" style="display:none;
+          padding:8px 18px;background:white;border:1.5px solid var(--border);
+          border-radius:10px;font-size:13px;font-weight:600;color:var(--text);
+          text-decoration:none;align-items:center;gap:8px;">
+          <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" style="width:16px;height:16px;"> Sign in
+        </a>
+        <div id="user-pill" style="display:none;padding:6px 14px;
+          background:rgba(124,58,237,.1);border:1.5px solid var(--border);
+          border-radius:20px;font-size:13px;font-weight:600;align-items:center;gap:8px;">
+          <img id="user-avatar" src="" style="width:24px;height:24px;border-radius:50%;">
+          <span id="user-name"></span>
+          <a href="/auth/logout" style="color:var(--muted);font-size:11px;margin-left:4px;">↩</a>
+        </div>
+      </div>
+      <button id="bell-btn" onclick="toggleNotifications()">
+        <span class="bell">🔕</span>
+        <span id="bell-label">Enable Alerts</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>
+        Get <span class="accent">alarm</span> alerts<br>
+        when tickets go <span class="accent2">live</span>
+      </h1>
+      <p>
+        Paste any BookMyShow or District event URL.
+        We'll watch it 24/7 and blast an alarm notification straight to your phone
+        the moment tickets become available — so you can book first.
+      </p>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat"><span class="stat-num" id="stat-total">0</span><span class="stat-label">Watching</span></div>
+      <div class="stat green"><span class="stat-num" id="stat-available">0</span><span class="stat-label">Available</span></div>
+      <div class="stat"><span class="stat-num" id="stat-sold">0</span><span class="stat-label">Sold Out</span></div>
+      <div class="stat"><span class="stat-num" id="stat-subs">0</span><span class="stat-label">Subscribers</span></div>
+    </div>
+
+    <!-- Add Watcher Form -->
+    <div class="add-form">
+      <h2>+ Add Event to Watch</h2>
+      <div class="form-row">
+        <div class="field">
+          <label>Event URL (BookMyShow or District)</label>
+          <input type="url" id="input-url" placeholder="https://in.bookmyshow.com/events/...">
+        </div>
+        <div class="field">
+          <label>Event Name (optional)</label>
+          <input type="text" id="input-name" placeholder="Auto-detected">
+        </div>
+        <div class="field">
+          <label>Check Every</label>
+          <select id="input-interval">
+            <option value="15" selected>15 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="300">5 minutes</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn-add" onclick="addWatcher()">Start Watching →</button>
+      </div>
+      <div class="form-error" id="form-error"></div>
+      <p class="form-hint">
+        Supports <a href="https://in.bookmyshow.com" target="_blank">BookMyShow</a> &amp;
+        <a href="https://www.district.in" target="_blank">District.in</a> event pages.
+        When tickets are detected you receive a push notification, SMS, and a phone call
+        with a direct link to complete your own purchase.
+      </p>
+    </div>
+
+    <!-- Watchers List -->
+    <div class="watchers-header">
+      <h2>Watched Events</h2>
+      <span class="watchers-count" id="watchers-count">0 events</span>
+    </div>
+    <div class="watchers-list" id="watchers-list">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">🎫</div>
+        <p>No events being watched yet.<br>Add a URL above to get started.</p>
+      </div>
+    </div>
+
+    <!-- How It Works -->
+    <div class="how-section">
+      <h2>How It Works</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3>Enable Alerts</h3>
+          <p>Click "Enable Alerts" and allow the notification prompt. Works on phone and desktop.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3>Paste URL</h3>
+          <p>Copy any BookMyShow or District event URL and paste it above.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3>We Watch 24/7</h3>
+          <p>Our server checks the page automatically, even when your phone is off or the screen is locked.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <h3>ALARM + Link</h3>
+          <p>The moment tickets drop: push notification, SMS, and a phone call — all with a direct booking link. You complete the purchase.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Alert Banner -->
+  <div class="alert-banner" id="alert-banner">
+    <div class="alert-title" id="alert-title">🎫 TICKETS AVAILABLE!</div>
+    <div class="alert-body" id="alert-body">Tickets found — tap to open the booking page.</div>
+    <div class="alert-actions">
+      <button class="alert-btn primary" id="alert-open-btn" onclick="openBookingPage()">
+        Open Booking Page →
+      </button>
+      <button class="alert-btn secondary" onclick="closeAlert()">Dismiss</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+  const VAPID_PUBLIC_KEY = "{{ vapid_public_key }}";
+  let _bookingUrl = null;
+
+  // ── Auth ───────────────────────────────────────────────────────────────────
+  (async function initAuth() {
+    const gate = document.getElementById('login-gate');
+    try {
+      const res  = await fetch('/auth/me');
+      const user = await res.json();
+      if (user && user.email) {
+        gate.style.display = 'none';
+        document.getElementById('login-btn').style.display  = 'none';
+        document.getElementById('user-pill').style.display  = 'flex';
+        document.getElementById('user-name').textContent    = user.name || user.email;
+        document.getElementById('user-avatar').src          = user.picture || '';
+      } else {
+        gate.style.display = 'flex';
+        document.getElementById('login-btn').style.display  = 'flex';
+      }
+    } catch(e) {
+      gate.style.display = 'flex';
+      document.getElementById('login-btn').style.display = 'flex';
+    }
+    const p = new URLSearchParams(location.search);
+    if (p.get('auth') === 'success') showToast('Signed in!', 'success');
+    if (p.get('auth') === 'error')   showToast('Sign-in failed', 'error');
+    if (p.has('auth')) history.replaceState({}, '', '/');
+  })();
+
+  // ── Utilities ──────────────────────────────────────────────────────────────
+  function urlB64ToUint8Array(b) {
+    const pad = '='.repeat((4 - b.length % 4) % 4);
+    const base64 = (b + pad).replace(/-/g, '+').replace(/_/g, '/');
+    return Uint8Array.from([...atob(base64)].map(c => c.charCodeAt(0)));
+  }
+
+  function showToast(msg, type = '') {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.className = 'show ' + type;
+    setTimeout(() => t.className = '', 3000);
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('form-error');
+    el.textContent = msg; el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 4000);
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function formatTime(value) {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d)) return value;
+    return new Intl.DateTimeFormat(undefined, {
+      day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'
+    }).format(d);
+  }
+
+  function bookingUrl(w) {
+    const base = w.checkout_url || w.url || '';
+    const m = base.match(/in\.bookmyshow\.com\/(?:sports|events)\/([^?#]+)/);
+    if (m) return 'https://in.bookmyshow.com/buytickets/' + m[1].replace(/\/+$/, '');
+    return base;
+  }
+
+  // ── Service Worker & Push ──────────────────────────────────────────────────
+  let swReg = null, currentSub = null;
+
+  async function initSW() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    try {
+      swReg = await navigator.serviceWorker.register('/sw.js');
+      currentSub = await swReg.pushManager.getSubscription();
+      if (currentSub) {
+        fetch('/api/subscribe', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(currentSub)
+        }).catch(() => {});
+      }
+      updateBellUI();
+    } catch(e) { console.warn('SW init failed:', e); }
+
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data?.type === 'TICKET_AVAILABLE') {
+        showAlertBanner(ev.data.url, `${ev.data.watcherId ? 'Event' : 'Tickets'} available — tap to book!`);
+      }
+    });
+  }
+
+  function updateBellUI() {
+    const btn   = document.getElementById('bell-btn');
+    const label = document.getElementById('bell-label');
+    const bell  = btn.querySelector('.bell');
+    if (currentSub) {
+      btn.classList.add('subscribed');
+      bell.textContent  = '🔔'; label.textContent = 'Alerts ON';
+    } else {
+      btn.classList.remove('subscribed');
+      bell.textContent  = '🔕'; label.textContent = 'Enable Alerts';
+    }
+  }
+
+  async function enableNotifications(interactive = true) {
+    await initSW();
+    if (!swReg) { showToast('Push not supported on this browser', 'error'); return false; }
+    if (!VAPID_PUBLIC_KEY) { showToast('Notifications not configured on this deployment', 'error'); return false; }
+    if (currentSub) return true;
+
+    let perm = Notification.permission;
+    if (perm !== 'granted' && interactive) perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      if (perm === 'denied') showToast('Notifications blocked in browser settings', 'error');
+      return false;
+    }
+
+    try {
+      const existing = await swReg.pushManager.getSubscription();
+      const sub = existing || await swReg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+      await fetch('/api/subscribe', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(sub)
+      });
+      currentSub = sub; updateBellUI();
+      showToast('Alerts enabled!', 'success');
+      setTimeout(() => sendTestNotification(), 1500);
+      return true;
+    } catch(e) {
+      showToast('Failed to enable alerts: ' + e.message, 'error');
+      return false;
+    }
+  }
+
+  async function toggleNotifications() {
+    await initSW();
+    if (!swReg) { showToast('Push not supported', 'error'); return; }
+    if (currentSub) {
+      await currentSub.unsubscribe();
+      await fetch('/api/unsubscribe', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ endpoint: currentSub.endpoint })
+      });
+      currentSub = null; updateBellUI(); showToast('Alerts disabled');
+      return;
+    }
+    await enableNotifications(true);
+  }
+
+  async function sendTestNotification() {
+    if (!currentSub) return;
+    await fetch('/api/test-notification', {
+      method: 'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ subscription: currentSub })
+    }).catch(() => {});
+  }
+
+  // ── Watchers ───────────────────────────────────────────────────────────────
+  let watchers = [];
+
+  async function loadWatchers() {
+    try {
+      const res = await fetch('/api/watchers');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      watchers = await res.json();
+      renderWatchers();
+    } catch(e) { console.warn('loadWatchers:', e.message); }
+  }
+
+  async function loadStats() {
+    try {
+      const res = await fetch('/api/stats');
+      if (!res.ok) return;
+      const s = await res.json();
+      document.getElementById('stat-total').textContent     = s.total;
+      document.getElementById('stat-available').textContent = s.available;
+      document.getElementById('stat-sold').textContent      = s.sold_out;
+      document.getElementById('stat-subs').textContent      = s.subscribers;
+    } catch(e) {}
+  }
+
+  function renderWatchers() {
+    const list  = document.getElementById('watchers-list');
+    const empty = document.getElementById('empty-state');
+    const count = document.getElementById('watchers-count');
+    count.textContent = watchers.length + ' event' + (watchers.length !== 1 ? 's' : '');
+    if (watchers.length === 0) {
+      empty.style.display = 'block'; list.innerHTML = ''; list.appendChild(empty); return;
+    }
+    empty.style.display = 'none';
+    list.innerHTML = watchers.map(w => cardHTML(w)).join('');
+  }
+
+  function cardHTML(w) {
+    const status = w.last_status || 'checking';
+    const platform = w.platform || 'bookmyshow';
+    const url = bookingUrl(w);
+    const platformNames = { bookmyshow:'BookMyShow', district:'District', insider:'Insider', paytm:'Paytm', zomato:'Zomato', ticketnew:'TicketNew', kyazoonga:'Kyazoonga' };
+    const badgeTxt = { available:'✅ Available', sold_out:'❌ Sold Out', upcoming:'⏰ Upcoming', checking:'⏳ Checking…', unknown:'❓ Unknown', error:'⚠ Error' }[status] || status;
+
+    return `
+    <div class="watcher-card status-${status} ${w.paused?'paused':''}" id="card-${w.id}">
+      <div class="watcher-info">
+        <div class="watcher-name">
+          ${escHtml(w.name)}
+          <span class="watcher-platform ${platform}">${escHtml(platformNames[platform]||platform)}</span>
+        </div>
+        <div class="watcher-url">${escHtml(url)}</div>
+        <div class="watcher-meta">
+          <span class="status-badge ${status}">${badgeTxt}</span>
+          ${w.last_checked ? `<span class="watcher-time">Checked ${escHtml(formatTime(w.last_checked))}</span>` : ''}
+          ${w.price ? `<span class="watcher-price">${escHtml(w.price)}</span>` : ''}
+          ${w.paused ? '<span class="status-badge unknown">PAUSED</span>' : ''}
+        </div>
+      </div>
+      <div class="watcher-actions">
+        <button class="icon-btn" title="Check now" onclick="checkNow('${w.id}')">⚡</button>
+        <button class="icon-btn pause" title="${w.paused?'Resume':'Pause'}" onclick="togglePause('${w.id}')">${w.paused?'▶':'⏸'}</button>
+        <a href="${escHtml(url)}" target="_blank" class="icon-btn" title="Open page">↗</a>
+        <button class="icon-btn delete" title="Remove" onclick="removeWatcher('${w.id}')">✕</button>
+      </div>
+    </div>`;
+  }
+
+  async function addWatcher() {
+    const url      = document.getElementById('input-url').value.trim();
+    const name     = document.getElementById('input-name').value.trim();
+    const interval = parseInt(document.getElementById('input-interval').value);
+    const btn      = document.querySelector('.btn-add');
+
+    if (!url) { showError('Please enter an event URL'); return; }
+
+    btn.disabled = true; btn.textContent = 'Adding…';
+    try {
+      if (!currentSub && Notification.permission !== 'denied') await enableNotifications(true);
+
+      const res = await fetch('/api/watchers', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ url, name, interval_seconds: interval })
+      });
+      const data = await res.json();
+      if (!res.ok) { showError(data.error || 'Failed to add'); return; }
+
+      document.getElementById('input-url').value  = '';
+      document.getElementById('input-name').value = '';
+      showToast('✅ Now watching! First scan running…', 'success');
+      await loadWatchers(); await loadStats();
+      await checkNow(data.id, { silent: true });
+    } catch(e) {
+      showError('Network error: ' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Start Watching →';
+    }
+  }
+
+  async function removeWatcher(id) {
+    if (!confirm('Remove this watcher?')) return;
+    const card = document.getElementById(`card-${id}`);
+    if (card) { card.style.opacity = '0.5'; card.style.pointerEvents = 'none'; }
+    try {
+      const res = await fetch(`/api/watchers/${id}`, { method:'DELETE' });
+      if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+      watchers = watchers.filter(w => w.id !== id);
+      renderWatchers(); await loadStats();
+      showToast('Removed', 'success');
+    } catch(e) {
+      if (card) { card.style.opacity = '1'; card.style.pointerEvents = ''; }
+      showToast(e.message || 'Could not remove', 'error');
+    }
+  }
+
+  async function togglePause(id) {
+    const res = await fetch(`/api/watchers/${id}/pause`, { method:'POST' });
+    const d   = await res.json();
+    showToast(d.paused ? '⏸ Paused' : '▶ Resumed');
+    await loadWatchers();
+  }
+
+  async function checkNow(id, { silent = false } = {}) {
+    const card = document.getElementById(`card-${id}`);
+    if (card) card.style.opacity = '0.6';
+    if (!silent) showToast('Checking now…');
+    try {
+      const res  = await fetch(`/api/watchers/${id}/check-now`, { method:'POST' });
+      const data = await res.json();
+      watchers = watchers.map(w => w.id === id ? data : w);
+      renderWatchers(); await loadStats();
+
+      if (data.last_status === 'available') {
+        const url = bookingUrl(data);
+        showAlertBanner(url, `${data.name} — tickets available! Tap to book.`);
+        if (!silent) showToast('TICKETS AVAILABLE!', 'success');
+      } else if (!silent) {
+        showToast('Status: ' + (data.last_status || 'unknown'));
+      }
+    } catch(e) {
+      if (!silent) showToast('Check failed', 'error');
+      if (card) card.style.opacity = '1';
+    }
+  }
+
+  // ── Alert banner ───────────────────────────────────────────────────────────
+  function showAlertBanner(url, msg) {
+    _bookingUrl = url || null;
+    document.getElementById('alert-title').textContent = '🎫 TICKETS AVAILABLE!';
+    document.getElementById('alert-body').textContent  = msg || 'Tickets found — tap to open the booking page.';
+    document.getElementById('alert-banner').classList.add('show');
+    playAlarmSound();
+    setTimeout(() => closeAlert(), 90000);
+  }
+
+  function openBookingPage() {
+    if (!_bookingUrl) { showToast('Booking URL not set', 'error'); return; }
+    const isMobile = window.matchMedia('(max-width:768px)').matches ||
+                     /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isMobile) { window.location.href = _bookingUrl; }
+    else { const w = window.open(_bookingUrl, '_blank', 'noopener'); if (!w) window.location.href = _bookingUrl; }
+  }
+
+  function closeAlert() {
+    document.getElementById('alert-banner').classList.remove('show');
+    stopAlarmSound();
+  }
+
+  // ── Alarm sound ────────────────────────────────────────────────────────────
+  let _alarmInterval = null, _alarmCtx = null;
+
+  function playAlarmSound() {
+    stopAlarmSound();
+    try { _alarmCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return; }
+    function burst() {
+      if (!_alarmCtx) return;
+      const freqs = [880,1100,880,1100,880,1320,880,1320,1100,880];
+      let t = _alarmCtx.currentTime;
+      freqs.forEach(freq => {
+        const osc = _alarmCtx.createOscillator();
+        const g   = _alarmCtx.createGain();
+        osc.connect(g); g.connect(_alarmCtx.destination);
+        osc.frequency.value = freq; osc.type = 'square';
+        g.gain.setValueAtTime(1.0, t);
+        g.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+        osc.start(t); osc.stop(t + 0.25); t += 0.3;
+      });
+    }
+    burst();
+    _alarmInterval = setInterval(burst, 4000);
+    setTimeout(stopAlarmSound, 120000);
+  }
+
+  function stopAlarmSound() {
+    if (_alarmInterval) { clearInterval(_alarmInterval); _alarmInterval = null; }
+    if (_alarmCtx) { _alarmCtx.close().catch(()=>{}); _alarmCtx = null; }
+  }
+
+  // ── Polling ────────────────────────────────────────────────────────────────
+  let _prevStatuses = {}, _alarmFired = {};
+
+  async function poll() {
+    await loadWatchers(); await loadStats();
+    for (const w of watchers) {
+      const prev = _prevStatuses[w.id];
+      if (w.last_status === 'available' && prev !== 'available' && !_alarmFired[w.id]) {
+        _alarmFired[w.id] = true;
+        showAlertBanner(bookingUrl(w), `${w.name} — tickets available! Tap to book now.`);
+        showToast('TICKETS AVAILABLE!', 'success');
+        setTimeout(() => { _alarmFired[w.id] = false; }, 180000);
+      }
+      _prevStatuses[w.id] = w.last_status;
+    }
+  }
+
+  // ── Enter key shortcut ─────────────────────────────────────────────────────
+  document.getElementById('input-url').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addWatcher();
+  });
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  initSW();
+  poll();
+  setInterval(poll, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') poll();
+  });
+  </script>
+</body>
+</html>
